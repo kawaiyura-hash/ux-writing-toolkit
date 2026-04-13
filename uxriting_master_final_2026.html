@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UX Writing Master - 2026 실무 툴킷</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Pretendard:wght@400;600;800&display=swap');
+        body { font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif; letter-spacing: -0.01em; background-color: #f8fafc; }
+        @media (max-width: 1023px) { body { padding-bottom: 48px; } }
+        .phrase-card { transition: all 0.2s ease; border: 2px solid #f1f5f9; }
+        .phrase-card:hover { transform: translateY(-4px); box-shadow: 0 12px 30px rgba(25,31,40,0.09); border-color: #191F28 !important; }
+        .copy-toast { visibility: hidden; min-width: 260px; background-color: #191F28; color: #fff; text-align: center; border-radius: 12px; padding: 14px 24px; position: fixed; z-index: 9999; bottom: 30px; left: 50%; transform: translateX(-50%); font-size: 14px; font-weight: 700; }
+        .copy-toast.show { visibility: visible; animation: fadein 0.4s, fadeout 0.4s 2.6s; }
+        @keyframes fadein { from { bottom: 0; opacity: 0; } to { bottom: 30px; opacity: 1; } }
+        @keyframes fadeout { from { bottom: 30px; opacity: 1; } to { bottom: 0; opacity: 0; } }
+        .badge-로그인 { background-color: #eef2ff; color: #4f46e5; border: 1px solid #c7d2fe; }
+        .badge-완료  { background-color: #f0fdf4; color: #16a34a; border: 1px solid #bbf7d0; }
+        .badge-결제  { background-color: #fff7ed; color: #ea580c; border: 1px solid #fed7aa; }
+        .badge-팝업  { background-color: #f5f3ff; color: #7c3aed; border: 1px solid #ddd6fe; }
+        .badge-에러  { background-color: #fef2f2; color: #dc2626; border: 1px solid #fecaca; }
+        .nav-btn { display: flex; align-items: center; gap: 0.75rem; width: 100%; padding: 1rem 1.25rem; border-radius: 1rem; border: none; background: transparent; cursor: pointer; text-align: left; transition: all 0.2s; font-size: 14px; color: #94a3b8; font-weight: 700; }
+        .nav-btn:hover { background: rgba(255,255,255,0.07); color: #fff; }
+        .nav-active { background: rgba(255,255,255,0.15) !important; font-weight: 900 !important; color: white !important; }
+        .cat-btn { background-color: white; border: 1px solid #e2e8f0; color: #64748b; transition: all 0.2s; cursor: pointer; }
+        .cat-btn:hover { border-color: #94a3b8; }
+        .cat-active { background-color: #191F28 !important; color: white !important; border-color: #191F28 !important; box-shadow: 0 4px 12px rgba(25,31,40,0.2); }
+        .content-section { display: none; }
+        .content-section.active { display: block; }
+
+        .ai-tab { padding: 8px 24px; border-radius: 10px; font-size: 11px; font-weight: 800; cursor: pointer; border: none; transition: all 0.2s; background: transparent; color: #94a3b8; }
+        .ai-tab.active { background: white; color: #191F28; }
+        textarea { outline: none; }
+    </style>
+</head>
+<body class="text-slate-900 overflow-x-hidden">
+
+<div id="toast" class="copy-toast">📋 완료!</div>
+
+<!-- 관리자 모달 -->
+<div id="adminModal" class="hidden fixed inset-0 z-[700] bg-black/80 backdrop-blur-xl flex items-center justify-center p-6">
+    <div class="bg-white rounded-[2.5rem] w-full max-w-lg p-10 shadow-2xl relative">
+        <button id="closeAdminBtn" class="absolute right-8 top-8 text-slate-300 hover:text-slate-800 text-2xl font-bold leading-none">✕</button>
+        <div class="flex items-center gap-4 mb-6">
+            <div class="p-3 bg-indigo-50 rounded-xl text-xl">🔐</div>
+            <h3 class="text-2xl font-black text-[#191F28]">관리자 설정</h3>
+        </div>
+        <p class="text-sm text-slate-500 mb-6 leading-relaxed">Gemini API 키를 저장하면 AI 스튜디오 기능을 사용할 수 있어요.<br>키는 브라우저 로컬에 저장됩니다.</p>
+        <div class="space-y-4">
+            <div>
+                <label class="block text-[10px] font-black text-slate-400 uppercase mb-2 tracking-widest">Gemini API Key</label>
+                <input type="password" id="masterKeyInput" class="w-full px-5 py-4 bg-slate-50 border-2 border-slate-200 rounded-2xl font-bold text-sm transition-all" style="outline:none" placeholder="AIza...">
+            </div>
+            <button id="saveKeyBtn" class="w-full py-4 bg-indigo-600 text-white font-black rounded-2xl hover:bg-indigo-700 transition-all text-base shadow-lg">저장하기</button>
+        </div>
+        <p id="savedKeyStatus" class="text-xs text-green-600 font-bold mt-3 text-center hidden">✅ 저장된 키가 있어요.</p>
+    </div>
+</div>
+
+<!-- 프리뷰 모달 -->
+<div id="previewModal" class="hidden fixed inset-0 z-[500] bg-black/70 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-white rounded-[2.5rem] w-full max-w-5xl max-h-[95vh] overflow-hidden flex flex-col md:flex-row shadow-2xl">
+        <div class="flex-1 p-6 md:p-12 overflow-y-auto bg-white">
+            <button id="closePreviewBtn" class="mb-6 text-slate-400 hover:text-[#191F28] font-bold flex items-center gap-2 underline text-sm transition-colors">← 목록으로</button>
+            <div class="mb-10">
+                <span id="prevCat" class="text-[10px] font-black px-3 py-1.5 rounded-full uppercase bg-slate-100 text-slate-500 tracking-widest"></span>
+                <h3 id="prevTitle" class="text-3xl font-black text-[#191F28] mt-4 leading-tight"></h3>
+                <p id="prevDesc" class="text-slate-400 mt-2 text-xs font-bold uppercase opacity-60 tracking-wide"></p>
+            </div>
+            <div class="space-y-8">
+                <div>
+                    <div class="flex justify-between items-center mb-3">
+                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Final UX Copy</label>
+                        <button id="copyPhraseBtn" class="text-xs text-[#191F28] font-black hover:underline uppercase">문구 복사 📋</button>
+                    </div>
+                    <div id="prevText" class="p-8 bg-slate-50 rounded-2xl border-2 border-slate-100 text-xl font-bold leading-relaxed text-[#191F28]"></div>
+                </div>
+                <div class="bg-slate-900 rounded-3xl p-8 text-white">
+                    <div class="mb-4 font-black text-indigo-400 tracking-widest uppercase text-xs">📊 GA4 Event Spec</div>
+                    <div class="bg-black/40 p-4 rounded-2xl border border-white/5 overflow-x-auto">
+                        <pre id="prevTrack" class="m-0 font-mono text-xs text-indigo-200 leading-relaxed"></pre>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="flex-1 bg-slate-100 p-8 flex items-center justify-center border-l border-slate-200">
+            <div class="text-center w-full">
+                <p class="text-[10px] font-black text-slate-400 uppercase mb-6 tracking-[0.3em]">Visual UI Preview</p>
+                <div class="w-[270px] h-[520px] bg-black rounded-[44px] border-[10px] border-[#2a2a2a] relative mx-auto overflow-hidden shadow-2xl">
+                    <div class="bg-white h-full p-5 relative">
+                        <div class="flex justify-between items-center mb-8 px-1 opacity-25"><span class="text-[10px] font-bold">9:41</span><span class="text-[10px]">●●●</span></div>
+                        <div id="popupUI" class="absolute inset-x-4 top-1/2 -translate-y-1/2 bg-white rounded-[1.75rem] shadow-2xl border border-slate-100 p-5 z-10 text-center">
+                            <h4 id="uiTitle" class="font-black text-[#191F28] mb-2 text-sm leading-tight"></h4>
+                            <p id="uiText" class="text-[11px] text-slate-500 leading-relaxed mb-5 font-medium"></p>
+                            <div class="grid grid-cols-2 gap-2">
+                                <button class="py-2.5 rounded-2xl bg-slate-100 text-slate-500 text-[10px] font-black">취소</button>
+                                <button class="py-2.5 rounded-2xl bg-[#191F28] text-white text-[10px] font-black">확인</button>
+                            </div>
+                        </div>
+                        <div id="toastUI" class="hidden absolute bottom-10 inset-x-4 bg-[#191F28] text-white p-4 rounded-3xl flex items-center justify-between z-20 shadow-xl">
+                            <p id="toastText" class="text-[11px] font-bold leading-tight pr-2"></p>
+                            <span class="text-[10px] font-black text-indigo-400 uppercase shrink-0">확인</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="mt-6 flex justify-center gap-2">
+                    <button id="switchPopupBtn" class="px-4 py-2 bg-white rounded-xl text-[11px] font-black border shadow-sm hover:bg-slate-50 transition-all uppercase">팝업</button>
+                    <button id="switchToastBtn" class="px-4 py-2 bg-white rounded-xl text-[11px] font-black border shadow-sm hover:bg-slate-50 transition-all uppercase">토스트</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 메인 레이아웃 -->
+<div class="flex flex-col lg:flex-row min-h-screen">
+
+    <!-- 사이드바 -->
+    <aside class="w-full lg:w-72 bg-[#191F28] text-white p-6 lg:p-8 flex flex-col shrink-0 border-r border-white/5">
+        <div class="mb-12">
+            <h1 class="text-xl font-black text-white leading-tight uppercase tracking-tight">UX WRITING<br>MASTER</h1>
+            <p class="text-[10px] text-slate-500 mt-3 font-bold tracking-[0.25em] uppercase">2026 Pro Toolkit</p>
+        </div>
+        <nav class="space-y-1 flex-1">
+            <button id="nav-library"   class="nav-btn nav-active">📖 라이브러리</button>
+            <button id="nav-ai-studio" class="nav-btn">✨ AI 스튜디오</button>
+            <button id="nav-guide"     class="nav-btn">📊 수집 가이드</button>
+        </nav>
+
+        <!-- 데스크탑: 사이드바 하단 / 모바일: 화면 맨 아래 고정 -->
+        <div id="secretArea" class="hidden lg:block mt-auto pt-5 pb-1 border-t border-white/10 text-center opacity-40 cursor-pointer hover:opacity-80 rounded-xl transition-all select-none">
+            <p class="text-[10px] text-slate-400 font-bold uppercase tracking-widest">ⓒ 2026 YURA PARK.</p>
+            <p class="text-[9px] text-slate-500 mt-0.5 uppercase">ALL RIGHTS RESERVED.</p>
+        </div>
+    </aside>
+
+    <!-- 메인 -->
+    <main class="flex-1 p-6 lg:p-12 overflow-y-auto">
+
+        <!-- 라이브러리 -->
+        <section id="library-section" class="content-section active">
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-10 gap-4">
+                <div>
+                    <h2 class="text-3xl font-black text-[#191F28] uppercase tracking-tight">Writing Library</h2>
+                    <p class="text-sm text-slate-400 mt-2 font-medium">여정별 실무 시나리오 50선</p>
+                </div>
+                <div class="relative w-full md:w-80">
+                    <input type="text" id="searchInput" placeholder="키워드 검색..." class="w-full pl-5 pr-12 py-3.5 rounded-2xl border-2 border-slate-200 text-sm font-semibold bg-white shadow-sm transition-all" style="outline:none">
+                    <div class="absolute inset-y-0 right-4 flex items-center pointer-events-none text-slate-300">🔍</div>
+                </div>
+            </div>
+            <div class="flex flex-wrap gap-2 mb-10">
+                <button data-cat="all"       class="cat-btn cat-active px-5 py-2.5 rounded-full text-xs font-black uppercase">전체</button>
+                <button data-cat="로그인/가입" class="cat-btn px-5 py-2.5 rounded-full text-xs font-black uppercase">로그인/가입</button>
+                <button data-cat="완료/성공"   class="cat-btn px-5 py-2.5 rounded-full text-xs font-black uppercase">완료/성공</button>
+                <button data-cat="결제/금액"   class="cat-btn px-5 py-2.5 rounded-full text-xs font-black uppercase">결제/금액</button>
+                <button data-cat="팝업/알림"   class="cat-btn px-5 py-2.5 rounded-full text-xs font-black uppercase">팝업/알림</button>
+                <button data-cat="에러/실패"   class="cat-btn px-5 py-2.5 rounded-full text-xs font-black uppercase">에러/실패</button>
+            </div>
+            <div id="grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6"></div>
+        </section>
+
+        <!-- AI 스튜디오 -->
+        <section id="ai-studio-section" class="content-section">
+            <div class="max-w-3xl mx-auto bg-white rounded-[2.5rem] shadow-2xl border-2 border-[#191F28] overflow-hidden">
+                <div class="bg-[#191F28] p-8 text-white">
+                <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                        <div class="flex items-center gap-4">
+                            <span class="text-3xl">✨</span>
+                            <div>
+                                <h2 class="text-lg font-black uppercase">AI Writing Studio</h2>
+                                <p class="text-[9px] text-slate-400 mt-1 uppercase font-bold">2026 Hybrid Engine</p>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-4">
+                            <div class="bg-white/10 px-5 py-2.5 rounded-xl border border-white/10 text-xs font-black uppercase tracking-widest text-white">
+                                ✏️ 교정 모드
+                            </div>
+                            <div class="bg-white/10 px-4 py-2 rounded-xl border border-white/10 text-xs font-black whitespace-nowrap">
+                                남은 횟수: <span id="usage-count">5</span>회
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="p-8 space-y-6">
+                    <textarea id="aiInput" rows="6" class="w-full p-6 border-2 border-slate-100 rounded-2xl bg-slate-50 font-medium text-base leading-relaxed resize-none transition-all" placeholder="교정할 문구 또는 검색할 내용을 입력하세요."></textarea>
+                    <button id="aiBtn" class="w-full py-5 bg-[#191F28] text-white font-black rounded-2xl shadow-lg hover:opacity-90 transition-all text-base uppercase tracking-widest">✨ Start AI Analysis</button>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div class="bg-slate-50 p-5 rounded-2xl border border-slate-100">
+                            <p class="text-xs font-black text-indigo-500 uppercase mb-2 tracking-widest">교정 원칙</p>
+                            <p class="text-slate-500 font-medium italic text-sm leading-relaxed">'명확함, 간결함, 유용함, 친절함' 4대 원칙 기반</p>
+                        </div>
+                        <div class="bg-slate-50 p-5 rounded-2xl border border-slate-100">
+                            <p class="text-xs font-black text-orange-500 uppercase mb-2 tracking-widest">기대 효과</p>
+                            <p class="text-slate-500 font-medium text-sm leading-relaxed">시스템 언어 → 사용자 친화 언어 전환</p>
+                        </div>
+                    </div>
+                    <div id="resBox" class="hidden p-8 bg-indigo-50/40 rounded-2xl border-2 border-dashed border-indigo-200">
+                        <h4 id="resTitle" class="text-lg font-black text-[#191F28] mb-4 border-b border-indigo-100 pb-3 uppercase tracking-tight"></h4>
+                        <div id="resText" class="text-base font-bold text-slate-700 bg-white p-6 rounded-2xl shadow-sm whitespace-pre-wrap leading-relaxed border border-indigo-50"></div>
+                        <div id="resAnalysis" class="mt-4 text-sm text-slate-500 italic font-medium"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 수집 가이드 -->
+        <section id="guide-section" class="content-section">
+            <div class="max-w-4xl mx-auto space-y-10">
+                <h2 class="text-3xl font-black text-[#191F28] uppercase">Data Spec Guide</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <div class="bg-white p-8 rounded-[2rem] shadow-lg border border-slate-100 space-y-5">
+                        <h3 class="font-black text-lg text-[#191F28] border-b border-slate-100 pb-3 underline decoration-indigo-400 decoration-4 underline-offset-4">01. 명명 규칙</h3>
+                        <div class="space-y-3 text-slate-600">
+                            <div class="flex justify-between items-center text-sm font-bold">
+                                <span>팝업 노출 시</span>
+                                <code class="text-indigo-500 font-black text-xs bg-indigo-50 px-2 py-1 rounded-lg">ux_popup_view</code>
+                            </div>
+                            <div class="flex justify-between items-center text-sm font-bold">
+                                <span>확인 클릭 시</span>
+                                <code class="text-indigo-500 font-black text-xs bg-indigo-50 px-2 py-1 rounded-lg">ux_click_confirm</code>
+                            </div>
+                            <div class="flex justify-between items-center text-sm font-bold">
+                                <span>에러 노출 시</span>
+                                <code class="text-indigo-500 font-black text-xs bg-indigo-50 px-2 py-1 rounded-lg">ux_error_view</code>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-white p-8 rounded-[2rem] shadow-lg border border-slate-100 space-y-5">
+                        <h3 class="font-black text-lg text-teal-600 border-b border-slate-100 pb-3 underline decoration-orange-400 decoration-4 underline-offset-4">02. 분석 파라미터</h3>
+                        <ul class="space-y-4 text-sm font-bold text-slate-600 list-disc pl-5">
+                            <li><span class="text-[#191F28]">event_category</span> — 서비스 도메인 (가입, 결제 등)</li>
+                            <li><span class="text-[#191F28]">event_label</span> — 툴킷에 명시된 문구 타이틀</li>
+                            <li><span class="text-[#191F28]">event_value</span> — 전환 가중치 (선택)</li>
+                        </ul>
+                    </div>
+                    <div class="bg-white p-8 rounded-[2rem] shadow-lg border border-slate-100 space-y-5 md:col-span-2">
+                        <h3 class="font-black text-lg text-[#191F28] border-b border-slate-100 pb-3 underline decoration-rose-400 decoration-4 underline-offset-4">03. GA4 코드 예시</h3>
+                        <div class="bg-slate-900 rounded-2xl p-6 overflow-x-auto">
+                            <pre class="text-xs text-indigo-200 font-mono leading-relaxed m-0">gtag('event', 'ux_signup_welcome', {
+  'event_category': '로그인/가입',
+  'event_label': '회원가입 환영 인사',
+  'event_value': 1
+});</pre>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+</div>
+
+<!-- 모바일 전용 하단 고정 저작권 -->
+<div id="secretAreaMobile" class="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-[#191F28] border-t border-white/10 py-3 text-center opacity-70 cursor-pointer select-none">
+    <p class="text-[10px] text-slate-400 font-bold uppercase tracking-widest">ⓒ 2026 YURA PARK.</p>
+    <p class="text-[9px] text-slate-500 mt-0.5 uppercase">ALL RIGHTS RESERVED.</p>
+</div>
+
+<script>
+// ── 데이터 ──────────────────────────────────────────────
+const phrases = [
+    { id:1,  cat:'로그인/가입', t:'회원가입 환영 인사',    m:'가입을 진심으로 축하해요! 이제부터 모든 프리미엄 기능을 자유롭게 즐겨보세요.', d:'긍정적 첫인상 및 가치 제안', e:'ux_signup_welcome' },
+    { id:2,  cat:'로그인/가입', t:'휴면 계정 해제 성공',    m:'다시 만나서 반가워요! 보호 중이던 계정을 정상적으로 해제했어요.', d:'재방문 사용자 환영 및 안심 제공', e:'ux_dormant_active' },
+    { id:3,  cat:'로그인/가입', t:'SNS 계정 연결 성공',     m:'카카오 계정으로 연결되었어요. 다음부터는 버튼 하나로 빠르게 로그인하세요.', d:'편의성 인지 및 리텐션 강화', e:'ux_sns_link_success' },
+    { id:4,  cat:'로그인/가입', t:'비밀번호 변경 완료',     m:'비밀번호가 안전하게 변경되었습니다. 새로운 비밀번호로 다시 로그인해 주세요.', d:'보안 강화 성공 인지', e:'ux_pw_change_success' },
+    { id:5,  cat:'로그인/가입', t:'마케팅 수신 동의 감사',  m:'혜택 소식을 받기로 하셨네요! 놓치면 아쉬운 특가 정보만 쏙쏙 보내드릴게요.', d:'동의에 대한 긍정적 피드백', e:'ux_marketing_optin' },
+    { id:6,  cat:'로그인/가입', t:'이메일 인증 메일 발송',  m:'인증 메일을 보냈어요. 메일함의 링크를 클릭하면 가입이 완료됩니다.', d:'명확한 다음 행동 단계 안내', e:'ux_email_sent' },
+    { id:7,  cat:'로그인/가입', t:'비밀번호 변경 권장',     m:'보안을 위해 비밀번호를 바꿀 때가 되었어요. 지금 안전하게 변경할까요?', d:'선제적 보안 사고 예방 가이드', e:'ux_pw_update_suggest' },
+    { id:8,  cat:'로그인/가입', t:'이미 가입된 계정 안내',  m:'이미 가입된 이메일이에요. 이 계정으로 로그인하거나 비밀번호를 찾아보세요.', d:'가입 이탈 방지 및 로그인 유도', e:'ux_email_duplicate' },
+    { id:9,  cat:'로그인/가입', t:'이메일 형식 오류',       m:'이메일 주소 형식이 올바르지 않아요. @를 포함한 전체 주소를 입력해 주세요.', d:'실시간 교정을 통한 가입 유도', e:'ux_email_format_error' },
+    { id:10, cat:'로그인/가입', t:'탈퇴 방지 리텐션',       m:'정말 떠나시나요? 지금 탈퇴하면 보유하신 포인트가 모두 소멸되어 복구할 수 없어요.', d:'손실 회피 심리 자극', e:'ux_withdraw_prevent' },
+    { id:11, cat:'완료/성공',   t:'게시물 업로드 완료',     m:'소중한 기록이 안전하게 저장되었어요. 지금 바로 친구들에게 공유해 볼까요?', d:'성취감 고취 및 능동적 행동 유도', e:'ux_post_success' },
+    { id:12, cat:'완료/성공',   t:'프로필 수정 완료',       m:'변경하신 정보가 정상적으로 반영되었어요. 새로운 프로필을 확인해 보세요.', d:'상태 변경에 대한 확신 제공', e:'ux_profile_updated' },
+    { id:13, cat:'완료/성공',   t:'쿠폰 발급 성공',         m:'기다리던 쿠폰이 도착했어요! 사용 기한이 지나기 전에 쇼핑을 시작해 보세요.', d:'혜택 인지 및 즉각적 구매 전환', e:'ux_coupon_issued' },
+    { id:14, cat:'완료/성공',   t:'리뷰 작성 완료 감사',    m:'정성스러운 리뷰 감사합니다! 작성해주신 의견은 다른 사용자들에게 큰 도움이 됩니다.', d:'사회적 기여도 강조 및 만족도 제고', e:'ux_review_done' },
+    { id:15, cat:'완료/성공',   t:'친구 초대 성공',         m:'친구 초대에 성공했어요! 보상으로 지급된 포인트는 내역에서 확인 가능합니다.', d:'보상 확인을 통한 만족감 제공', e:'ux_invite_success' },
+    { id:16, cat:'완료/성공',   t:'구독 신청 완료',         m:'이제부터 모든 멤버십 혜택을 누리실 수 있어요. 첫 추천 콘텐츠를 확인해 보세요!', d:'서비스 시작 설렘 부여', e:'ux_subs_start' },
+    { id:17, cat:'완료/성공',   t:'데이터 백업 성공',       m:'중요한 데이터가 클라우드에 안전하게 보관되었어요. 안심하고 사용하세요.', d:'시스템 신뢰성 강조 및 불안 해소', e:'ux_backup_success' },
+    { id:18, cat:'완료/성공',   t:'챌린지 달성 축하',       m:'와우! 이번 주 목표를 완벽히 달성하셨네요. 한정판 뱃지를 획득하셨습니다.', d:'게이미피케이션 동기 부여', e:'ux_challenge_clear' },
+    { id:19, cat:'완료/성공',   t:'상담 예약 완료',         m:'상담 예약이 접수되었습니다. 예약 시간 10분 전에 알림으로 다시 안내해 드릴게요.', d:'향후 일정에 대한 투명성 확보', e:'ux_reserve_done' },
+    { id:20, cat:'완료/성공',   t:'설문 참여 감사',         m:'소중한 답변을 주셔서 감사합니다. 더 나은 서비스를 만드는 데 꼭 반영하겠습니다.', d:'고객 존중 및 효능감 고지', e:'ux_survey_thanks' },
+    { id:21, cat:'결제/금액',   t:'결제 승인 완료',         m:'결제가 정상적으로 처리되었습니다. 주문 내역에서 배송 현황을 실시간으로 확인하세요.', d:'금전 거래에 대한 확신 제공', e:'ux_order_complete' },
+    { id:22, cat:'결제/금액',   t:'카드 등록 완료',         m:'카드를 안전하게 등록했어요. 이제 클릭 한 번으로 간편하게 결제하세요!', d:'보안 신뢰 및 편의성 강조', e:'ux_card_reg_success' },
+    { id:23, cat:'결제/금액',   t:'자동 충전 활성화',       m:'잔액이 떨어질 걱정 없어요! 자동 충전 기능이 정상적으로 켜졌습니다.', d:'편의 기능 사용에 대한 긍정 피드백', e:'ux_auto_charge_on' },
+    { id:24, cat:'결제/금액',   t:'포인트 충전 성공',       m:'포인트 충전이 완료되었습니다. 이제 충전된 포인트로 혜택을 누려보세요.', d:'자산 업데이트 즉시 인지', e:'ux_point_refill' },
+    { id:25, cat:'결제/금액',   t:'환불 접수 완료',         m:'환불 요청이 정상 접수되었어요. 카드사 영업일 기준 3~5일 내에 입금됩니다.', d:'입금 시기 안내를 통한 불안 해소', e:'ux_refund_request' },
+    { id:26, cat:'결제/금액',   t:'구독 갱신 알림',         m:'모레 정기 구독료가 결제될 예정이에요. 미리 등록된 카드를 체크해 보세요.', d:'투명한 일정 안내로 신뢰 구축', e:'ux_billing_notice' },
+    { id:27, cat:'결제/금액',   t:'잔액 부족 안내',         m:'잔액이 부족하여 결제할 수 없어요. 부족한 금액을 충전하고 결제를 마칠까요?', d:'즉각적인 해결책 제시', e:'ux_low_balance' },
+    { id:28, cat:'결제/금액',   t:'카드 정보 불일치',       m:'입력하신 카드 정보가 일치하지 않아요. 번호와 유효기간을 다시 확인해 주세요.', d:'비난 없는 오류 수정 유도', e:'ux_card_error' },
+    { id:29, cat:'결제/금액',   t:'포인트 소멸 임박',       m:'소중한 포인트가 이번 달 말에 소멸됩니다. 사라지기 전에 선물 어떠세요?', d:'손실 회피 자극 및 구매 유도', e:'ux_point_expire' },
+    { id:30, cat:'결제/금액',   t:'영수증 발행 완료',       m:'전자 영수증이 발행되었어요. 환경도 보호하고 지출 내역도 꼼꼼히 챙겨보세요.', d:'가치 중심의 행동 고지', e:'ux_receipt_ready' },
+    { id:31, cat:'팝업/알림',   t:'장바구니 리마인드',      m:'장바구니에 담으신 상품이 기다리고 있어요! 품절되기 전에 지금 바로 구매하세요.', d:'구매 결정 촉진', e:'ux_cart_remind' },
+    { id:32, cat:'팝업/알림',   t:'위치 권한 허용 유도',    m:'주변의 핫플레이스를 추천해 드릴게요! 정확한 안내를 위해 위치 권한이 필요합니다.', d:'권한 필요성에 대한 가치 설명', e:'ux_geo_optin' },
+    { id:33, cat:'팝업/알림',   t:'야간 알림 제한 안내',    m:'밤 9시 이후에는 알림을 보내지 않아요. 편안한 휴식을 방해하지 않겠습니다.', d:'배려하는 브랜드 이미지', e:'ux_night_push' },
+    { id:34, cat:'팝업/알림',   t:'앱 업데이트 권장',       m:'더 안전하고 강력해진 최신 버전을 준비했어요. 쾌적한 이용을 위해 지금 업데이트하세요.', d:'최신성 유지 및 보안 강조', e:'ux_force_update' },
+    { id:35, cat:'팝업/알림',   t:'이벤트 종료 임박',       m:'참여 기회가 3시간 남았습니다! 지금 응모하고 럭키박스의 주인공이 되어보세요.', d:'긴박감 조성을 통한 참여 유도', e:'ux_event_closing' },
+    { id:36, cat:'팝업/알림',   t:'새로운 기능 안내',       m:'이곳에서 필터를 더 세밀하게 조정할 수 있어요. 한 번 써보시겠어요?', d:'온보딩을 통한 기능 발견 유도', e:'ux_feature_guide' },
+    { id:37, cat:'팝업/알림',   t:'평가 요청',              m:'저희 앱 사용 경험은 어떠신가요? 평점 하나가 저희에게 큰 힘이 됩니다.', d:'평점 관리 및 정성적 소통', e:'ux_rate_us' },
+    { id:38, cat:'팝업/알림',   t:'데이터 소모 주의',       m:'Wi-Fi가 연결되어 있지 않아요. 영상 시청 시 데이터 요금이 발생할 수 있습니다.', d:'사용자 보호 고지', e:'ux_data_warning' },
+    { id:39, cat:'팝업/알림',   t:'베타 서비스 양해',       m:'이 기능은 아직 실험 중이에요. 불편한 점이 있다면 언제든 말씀해 주세요!', d:'불완전함에 대한 투명한 소통', e:'ux_beta_notice' },
+    { id:40, cat:'팝업/알림',   t:'혜택 자동 적용',         m:'가장 저렴한 쿠폰이 자동으로 적용되었어요! 기분 좋은 쇼핑 되세요.', d:'사용자 이득 및 편리함 강조', e:'ux_auto_discount' },
+    { id:41, cat:'에러/실패',   t:'네트워크 연결 불안정',   m:'연결이 잠시 끊겼어요. 화면을 아래로 당겨서 새로고침 해볼까요?', d:'시스템 책임 완화 및 행동 대안 제시', e:'ux_network_retry' },
+    { id:42, cat:'에러/실패',   t:'검색 결과 없음',         m:'찾으시는 결과가 없어요. 다른 키워드를 넣거나 오타를 확인해 보세요.', d:'탐색 중단 방지 및 가이드', e:'ux_search_empty' },
+    { id:43, cat:'에러/실패',   t:'서비스 일시적 장애',     m:'요청이 너무 많아 잠시 지연되고 있어요. 1분만 뒤에 다시 시도해 주시겠어요?', d:'예상 대기 시간 제공으로 인내 유도', e:'ux_server_delay' },
+    { id:44, cat:'에러/실패',   t:'페이지 없음 (404)',       m:'길을 잃으셨나요? 찾으시는 페이지는 없지만 인기 콘텐츠를 추천해 드릴게요.', d:'콘텐츠 유도를 통한 이탈 방지', e:'ux_404_recovery' },
+    { id:45, cat:'에러/실패',   t:'서버 정기 점검 중',      m:'더 나은 서비스를 위해 점검 중이에요. 내일 오전 6시부터 다시 만나요.', d:'불확실성 제거 및 재방문 기약', e:'ux_maintenance' },
+    { id:46, cat:'에러/실패',   t:'로그인 세션 만료',       m:'보안을 위해 로그아웃 되었어요. 소중한 정보를 위해 다시 로그인해 주세요.', d:'사유 고지 통한 부정 경험 방지', e:'ux_session_expired' },
+    { id:47, cat:'에러/실패',   t:'파일 용량 초과',         m:'파일이 너무 커서 올릴 수 없어요. 10MB 이하의 이미지로 다시 시도해 주세요.', d:'구체적인 해결 조건 제시', e:'ux_file_too_large' },
+    { id:48, cat:'에러/실패',   t:'접근 권한 거부',         m:'이 기능은 멤버십 회원님만 사용할 수 있어요. 지금 가입하고 바로 이용해 보세요!', d:'거절을 마케팅 기회로 전환', e:'ux_access_denied' },
+    { id:49, cat:'에러/실패',   t:'삭제된 게시물',          m:'삭제되었거나 비공개로 전환된 게시물입니다. 홈 화면으로 이동할까요?', d:'막다른 길에서의 탈출구 제시', e:'ux_content_deleted' },
+    { id:50, cat:'에러/실패',   t:'알 수 없는 시스템 오류', m:'문제가 발생했어요. 잠시 후 다시 시도하거나 고객센터로 문의해 주세요.', d:'최종 방어선 구축 및 지원 안내', e:'ux_unknown_error' }
+];
+
+// ── 상태 ──────────────────────────────────────────────
+var currentCat = 'all';
+var aiMode = 'correct';
+var secretClickCount = 0;
+var masterGeminiKey = localStorage.getItem('ux_gemini_key') || '';
+var DAILY_LIMIT = 5;
+var remainingUsage = DAILY_LIMIT;
+
+// ── 초기화 ──────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', function() {
+    // 사용량 로드
+    var today = new Date().toISOString().split('T')[0];
+    var saved = JSON.parse(localStorage.getItem('ux_usage') || '{}');
+    remainingUsage = (saved.date === today) ? Math.max(0, DAILY_LIMIT - (saved.count || 0)) : DAILY_LIMIT;
+    document.getElementById('usage-count').innerText = remainingUsage;
+
+    // 라이브러리 렌더
+    renderLibrary();
+
+    // 네비게이션
+    document.getElementById('nav-library').addEventListener('click', function() { showSection('library'); });
+    document.getElementById('nav-ai-studio').addEventListener('click', function() { showSection('ai-studio'); });
+    document.getElementById('nav-guide').addEventListener('click', function() { showSection('guide'); });
+
+    // 카테고리 필터
+    document.querySelectorAll('.cat-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            currentCat = this.dataset.cat;
+            document.querySelectorAll('.cat-btn').forEach(function(b) { b.classList.remove('cat-active'); });
+            this.classList.add('cat-active');
+            renderLibrary();
+        });
+    });
+
+    // 검색
+    document.getElementById('searchInput').addEventListener('input', renderLibrary);
+
+    // AI 버튼
+    document.getElementById('aiBtn').addEventListener('click', callAI);
+
+    // 프리뷰 모달
+    document.getElementById('closePreviewBtn').addEventListener('click', function() {
+        document.getElementById('previewModal').classList.add('hidden');
+    });
+    document.getElementById('copyPhraseBtn').addEventListener('click', copyCurrentPhrase);
+    document.getElementById('switchPopupBtn').addEventListener('click', function() { switchUI('alert'); });
+    document.getElementById('switchToastBtn').addEventListener('click', function() { switchUI('toast'); });
+
+    // 관리자 모달
+    document.getElementById('secretArea').addEventListener('click', function() {
+        secretClickCount++;
+        if (secretClickCount >= 5) {
+            secretClickCount = 0;
+            if (masterGeminiKey) document.getElementById('savedKeyStatus').classList.remove('hidden');
+            document.getElementById('adminModal').classList.remove('hidden');
+        }
+    });
+    document.getElementById('secretAreaMobile').addEventListener('click', function() {
+        secretClickCount++;
+        if (secretClickCount >= 5) {
+            secretClickCount = 0;
+            if (masterGeminiKey) document.getElementById('savedKeyStatus').classList.remove('hidden');
+            document.getElementById('adminModal').classList.remove('hidden');
+        }
+    });
+    document.getElementById('closeAdminBtn').addEventListener('click', function() {
+        document.getElementById('adminModal').classList.add('hidden');
+    });
+    document.getElementById('saveKeyBtn').addEventListener('click', saveLocalKey);
+
+
+});
+
+// ── 라이브러리 렌더 ──────────────────────────────────────
+function renderLibrary() {
+    var grid = document.getElementById('grid');
+    var q = (document.getElementById('searchInput').value || '').toLowerCase();
+    var filtered = phrases.filter(function(p) {
+        return (currentCat === 'all' || p.cat === currentCat) &&
+               (p.t.toLowerCase().indexOf(q) >= 0 || p.m.toLowerCase().indexOf(q) >= 0);
+    });
+    if (filtered.length === 0) {
+        grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:4rem;color:#94a3b8;font-weight:700;">검색 결과가 없어요 🔍</div>';
+        return;
+    }
+    grid.innerHTML = filtered.map(function(p) {
+        var bKey = p.cat.split('/')[0];
+        return '<div class="phrase-card bg-white p-7 rounded-[1.75rem] shadow-sm cursor-pointer text-left" onclick="openPreview(' + p.id + ')">' +
+            '<div style="margin-bottom:1rem"><span class="text-[9px] font-black px-2.5 py-1 rounded-full badge-' + bKey + '">' + p.cat + '</span></div>' +
+            '<h4 class="font-black text-[#191F28] mb-2 text-base tracking-tight leading-snug">' + p.t + '</h4>' +
+            '<p class="text-sm text-slate-500 italic font-medium leading-relaxed" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">&ldquo;' + p.m + '&rdquo;</p>' +
+            '</div>';
+    }).join('');
+}
+
+// ── 섹션 전환 ──────────────────────────────────────────
+function showSection(id) {
+    document.querySelectorAll('.content-section').forEach(function(s) { s.classList.remove('active'); });
+    document.getElementById(id + '-section').classList.add('active');
+    document.querySelectorAll('.nav-btn').forEach(function(b) { b.classList.remove('nav-active'); });
+    document.getElementById('nav-' + id).classList.add('nav-active');
+}
+
+// ── AI 호출 ──────────────────────────────────────────
+function callAI() {
+    var input = document.getElementById('aiInput').value.trim();
+    if (!input) { showToast('내용을 입력해주세요.'); return; }
+    if (!masterGeminiKey) { showToast('API 키를 먼저 등록해주세요. (좌측 하단 저작권 5번 클릭)'); return; }
+    if (remainingUsage <= 0) { showToast('오늘 할당량을 모두 사용했습니다.'); return; }
+
+    var btn = document.getElementById('aiBtn');
+    btn.disabled = true; btn.innerText = 'AI 분석 중...';
+
+    var prompt = aiMode === 'correct'
+        ? '당신은 세계 최고의 UX 라이팅 전문가입니다. 문구를 기획 원칙에 따라 교정하고 순수 JSON만 응답하세요: {"recommendation":"교정문구","title":"요약","analysis":"근거"}. 문구: ' + input
+        : '당신은 2026년 전문 UX 전략가입니다. 최신 트렌드를 포함하여 상세히 답변하세요: ' + input;
+
+    var models = [
+        { ver:'v1beta', mod:'gemini-2.0-flash' },
+        { ver:'v1beta', mod:'gemini-1.5-flash' }
+    ];
+
+    function tryModel(idx) {
+        if (idx >= models.length) { handleFallback(input); btn.disabled=false; btn.innerText='✨ Start AI Analysis'; return; }
+        var s = models[idx];
+        var payload = { contents: [{ parts: [{ text: prompt }] }] };
+        fetch('https://generativelanguage.googleapis.com/' + s.ver + '/models/' + s.mod + ':generateContent?key=' + masterGeminiKey, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        }).then(function(res) { return res.json(); }).then(function(data) {
+            if (data.candidates && data.candidates[0]) {
+                var part = data.candidates[0].content.parts[0].text;
+                var resBox = document.getElementById('resBox');
+                resBox.classList.remove('hidden');
+                try {
+                    var r = JSON.parse(part.replace(/```json|```/g, '').trim());
+                    document.getElementById('resTitle').innerText = r.title;
+                    document.getElementById('resText').innerText = '"' + r.recommendation + '"';
+                    document.getElementById('resAnalysis').innerText = '💡 근거: ' + r.analysis;
+                } catch(e) { handleFallback(input); }
+                // 사용량 차감
+                var today = new Date().toISOString().split('T')[0];
+                var sv = JSON.parse(localStorage.getItem('ux_usage') || '{}');
+                var newCount = (sv.date === today ? (sv.count || 0) : 0) + 1;
+                localStorage.setItem('ux_usage', JSON.stringify({ date: today, count: newCount }));
+                remainingUsage = Math.max(0, DAILY_LIMIT - newCount);
+                document.getElementById('usage-count').innerText = remainingUsage;
+            } else {
+                tryModel(idx + 1);
+                return;
+            }
+            btn.disabled = false; btn.innerText = '✨ Start AI Analysis';
+        }).catch(function() { tryModel(idx + 1); });
+    }
+    tryModel(0);
+}
+
+function handleFallback(input) {
+    var l = input.toLowerCase();
+    var demo = { title:'라이팅 가이드 (Demo)', recommendation:'사용자 중심의 친절한 언어로 변환해 보세요.', analysis:'표준 UX 원칙 기반 예시입니다.' };
+    if (l.indexOf('가입') >= 0) demo = { title:'회원가입 전환 최적화', recommendation:'반가워요! 지금 가입하고 나만의 맞춤 혜택을 바로 확인해 보세요.', analysis:"가입 후의 '가치'를 강조하는 것이 전환율을 높이는 비결입니다." };
+    else if (l.indexOf('결제') >= 0 || l.indexOf('카드') >= 0) demo = { title:'결제 허들 제거', recommendation:'카드를 안전하게 등록했어요. 이제 클릭 한 번으로 간편하게 결제하세요!', analysis:'안전과 편의성을 동시에 언급하면 신뢰감이 형성됩니다.' };
+    var resBox = document.getElementById('resBox');
+    resBox.classList.remove('hidden');
+    document.getElementById('resTitle').innerText = demo.title;
+    document.getElementById('resText').innerText = '"' + demo.recommendation + '"';
+    document.getElementById('resAnalysis').innerText = '💡 ' + demo.analysis;
+    document.getElementById('aiBtn').disabled = false;
+    document.getElementById('aiBtn').innerText = '✨ Start AI Analysis';
+}
+
+// ── 프리뷰 ──────────────────────────────────────────
+function openPreview(id) {
+    var p = phrases.find(function(x) { return x.id === id; });
+    var bKey = p.cat.split('/')[0];
+    var badge = document.getElementById('prevCat');
+    badge.innerText = p.cat;
+    badge.className = 'text-[10px] font-black px-3 py-1.5 rounded-full uppercase tracking-widest badge-' + bKey;
+    document.getElementById('prevTitle').innerText = p.t;
+    document.getElementById('prevText').innerText = '"' + p.m + '"';
+    document.getElementById('prevDesc').innerText = '의도: ' + p.d;
+    document.getElementById('prevTrack').innerText = "gtag('event', '" + p.e + "', {\n  'category': '" + p.cat + "',\n  'label': '" + p.t + "'\n});";
+    document.getElementById('uiTitle').innerText = p.t;
+    document.getElementById('uiText').innerText = p.m;
+    document.getElementById('toastText').innerText = p.m;
+    document.getElementById('popupUI').classList.remove('hidden');
+    document.getElementById('toastUI').classList.add('hidden');
+    document.getElementById('previewModal').classList.remove('hidden');
+}
+
+function switchUI(type) {
+    document.getElementById('popupUI').classList.toggle('hidden', type !== 'alert');
+    document.getElementById('toastUI').classList.toggle('hidden', type !== 'toast');
+}
+
+function copyCurrentPhrase() {
+    var txt = document.getElementById('prevText').innerText;
+    if (navigator.clipboard) {
+        navigator.clipboard.writeText(txt).then(function() { showToast('문구가 복사되었습니다! 📋'); });
+    } else {
+        var el = document.createElement('textarea'); el.value = txt;
+        document.body.appendChild(el); el.select(); document.execCommand('copy'); document.body.removeChild(el);
+        showToast('문구가 복사되었습니다! 📋');
+    }
+}
+
+// ── 관리자 ──────────────────────────────────────────
+function saveLocalKey() {
+    var key = document.getElementById('masterKeyInput').value.trim();
+    if (!key) { showToast('키를 입력해주세요.'); return; }
+    masterGeminiKey = key;
+    localStorage.setItem('ux_gemini_key', key);
+    document.getElementById('adminModal').classList.add('hidden');
+    showToast('API 키가 저장되었습니다! ✅');
+}
+
+// ── 토스트 ──────────────────────────────────────────
+function showToast(msg) {
+    var t = document.getElementById('toast');
+    t.innerText = msg; t.classList.add('show');
+    setTimeout(function() { t.classList.remove('show'); }, 3000);
+}
+
+
+</script>
+</body>
+</html>
